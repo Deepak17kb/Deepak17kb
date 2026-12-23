@@ -29,6 +29,10 @@ jobs:
         with:
           python-version: "3.13"
 
+      # Optional, but it lets each card embed only the glyphs it draws.
+      - name: Install font subsetter
+        run: python -m pip install --quiet fonttools brotli
+
       - name: Draw activity and language cards
         run: python scripts/build_stats.py --user "${{ github.repository_owner }}" --out dist
         env:
@@ -39,8 +43,8 @@ jobs:
         with:
           github_user_name: ${{ github.repository_owner }}
           outputs: |
-            dist/snake-dark.svg?color_snake=#EDEDEF&color_dots=#1C1C1F,#3A3226,#6B5A3E,#A18663,#D4B483
-            dist/snake-light.svg?color_snake=#3F3F46&color_dots=#EFEDE8,#E6D8BD,#D1B98E,#B08D5C,#7D6038
+            dist/snake-dark.svg?color_snake=#E6EBF8&color_dots=#161B22,#1E2533,#3A4560,#7486B4,#C9D4F2
+            dist/snake-light.svg?color_snake=#0B0C10&color_dots=#EBEDF0,#D5DBEA,#A9B6D6,#6F80AE,#2E3A5C
 
       - name: Publish to the output branch
         uses: crazy-max/ghaction-github-pages@v5

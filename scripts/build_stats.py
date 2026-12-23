@@ -3,7 +3,8 @@
     GITHUB_TOKEN=... python scripts/build_stats.py --user Deepak17kb --out dist
 
 The profile workflow runs this on a schedule and publishes the cards to the
-`output` branch, next to the contribution snake. Standard library only.
+`output` branch, next to the contribution snake, under silk/ like the README's
+other images. Standard library only; with fontTools the cards embed smaller fonts.
 """
 
 from __future__ import annotations
@@ -18,14 +19,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from theme import (
-    CLAY, LILAC, LINE, MUTED, ROSE, SAGE, SAND, SANS, SLATE, STONE, SUB, TEXT,
-    document, esc, frame, mono, num, sans,
+    C, EDITIONS, display, display_width, document, frame, kicker, kicker_width, mono, num, sans, sheen, use,
 )
 
 API = "https://api.github.com/graphql"
 # Notebook JSON (outputs, embedded images) dwarfs the code around it.
 EXCLUDED_LANGUAGES = {"Jupyter Notebook"}
-LANGUAGE_COLORS = (SAND, SLATE, SAGE, CLAY, LILAC, ROSE, STONE, MUTED)
 MIN_SHARE = 0.01
 
 PROFILE = """
@@ -53,7 +52,7 @@ query($login: String!, $from: DateTime!, $to: DateTime!) {
 }"""
 
 CSS = (
-    ".rise{animation:rise .9s cubic-bezier(.2,.7,.2,1) both}"
+    ".rise{animation:rise .8s cubic-bezier(.2,.7,.2,1) both}"
     "@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}"
     ".grow{transform-box:fill-box;transform-origin:50% 100%;animation:grow 1.1s cubic-bezier(.3,.7,.2,1) both}"
     "@keyframes grow{from{transform:scaleY(0)}}"
@@ -133,86 +132,61 @@ def longest_streak(days: dict[str, int]) -> int:
     return longest
 
 
-def odometer(x: float, baseline: float, value: int, size: float, uid: str) -> str:
-    """A number whose digits spin into place, each column a little later than the last."""
-    text = f"{value:,}"
-    cw, lh = size * 0.6, size * 1.25
-    out, col_x = [], x
-    for i, ch in enumerate(text):
-        if not ch.isdigit():
-            out.append(f'<text x="{num(col_x + cw * 0.25)}" y="{num(baseline)}" font-family="{SANS}" font-size="{num(size)}"'
-                       f' font-weight="600" fill="{TEXT}" text-anchor="middle">{esc(ch)}</text>')
-            col_x += cw * 0.5
-            continue
-        shift = -(10 + int(ch)) * lh
-        strip = "".join(
-            f'<text x="{num(col_x + cw / 2)}" y="{num(baseline + k * lh)}" text-anchor="middle">{k % 10}</text>'
-            for k in range(20)
-        )
-        delay = 0.25 + i * 0.12
-        out.append(
-            f'<clipPath id="{uid}-{i}"><rect x="{num(col_x)}" y="{num(baseline - size)}" width="{num(cw)}"'
-            f' height="{num(size * 1.2)}"/></clipPath>'
-            f'<g clip-path="url(#{uid}-{i})"><g transform="translate(0 {num(shift)})" font-family="{SANS}"'
-            f' font-size="{num(size)}" font-weight="600" fill="{TEXT}">{strip}'
-            f'<animateTransform attributeName="transform" type="translate" dur="{num(delay + 1.6)}s"'
-            f' values="0 0;0 0;0 {num(shift)}" keyTimes="0;{delay / (delay + 1.6):.4f};1" calcMode="spline"'
-            f' keySplines="0 0 1 1;.2 .75 .15 1" fill="freeze"/></g></g>'
-        )
-        col_x += cw
-    return "".join(out)
-
-
 def activity_card(s: dict, login: str) -> str:
     W, H = 480, 280
-    defs, back, border = frame(W, H, 18, "act")
-    defs += (f'<linearGradient id="spark" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="{SAND}"'
-             f' stop-opacity=".45"/><stop offset="1" stop-color="{SAND}"/></linearGradient>')
-    out = [back, '<g clip-path="url(#act-clip)">',
-           mono(24, 36, f"GITHUB · @{login.upper()}", 11, SAND),
-           mono(W - 24, 36, f"updated {s['updated']:%d %b %Y}", 10, MUTED, anchor="end"),
-           odometer(24, 98, s["total"], 46, "odo"),
-           mono(24, 122, f"contributions since {s['joined']:%b %Y}", 10.5, SUB)]
+    defs, back, border = frame(W, H, "act")
+    band_css, band = sheen(W, H, delay=4, period=16)
+    total = f"{s['total']:,}"
+    assert display_width(total, 46) < 228, "the contribution count is too wide"
+    out = [back, '<g clip-path="url(#act-clip)">', band,
+           kicker(24, 34, f"GitHub · @{login}", 9.5, C.MUTED),
+           kicker(W - 24, 34, f"updated {s['updated']:%d %b %Y}", 9.5, C.MUTED, anchor="end"),
+           f'<g class="rise" style="animation-delay:.2s">{display(24, 100, total, 46, C.TEXT)}</g>',
+           kicker(24, 120, f"contributions since {s['joined']:%b %Y}", 9.5, C.SUB)]
 
     # Last 26 weeks as bars.
     peak = max(s["weekly"] or [1]) or 1
-    left, width, top, bottom = 252, W - 24 - 252, 58, 112
+    left, width, top, bottom = 260, W - 24 - 260, 52, 104
     step = width / max(len(s["weekly"]), 1)
+    out.append(f'<rect x="{left}" y="{bottom}" width="{width}" height="1" fill="{C.LINE}"/>')
     for i, count in enumerate(s["weekly"]):
         h = max(2.0, (bottom - top) * count / peak)
-        out.append(f'<rect x="{num(left + i * step)}" y="{num(bottom - h)}" width="{num(step * 0.62)}" height="{num(h)}"'
-                   f' rx="1.5" fill="{LINE if count == 0 else 'url(#spark)'}" class="grow"'
-                   f' style="animation-delay:{num(0.3 + i * 0.03)}s"/>')
-    out.append(mono(W - 24, 126, "last 26 weeks", 9, MUTED, anchor="end"))
-    out.append(f'<path d="M24,146H{W - 24}" stroke="{LINE}"/>')
+        out.append(f'<rect x="{num(left + i * step)}" y="{num(bottom - h)}" width="{num(step * 0.66)}" height="{num(h)}"'
+                   f' fill="{C.LINE if count == 0 else C.ACCENT}" class="grow" style="animation-delay:{num(0.3 + i * 0.03)}s"/>')
+    out.append(kicker(W - 24, 120, "last 26 weeks", 9, C.MUTED, anchor="end"))
+    out.append(f'<rect x="24" y="138" width="{W - 48}" height="1" fill="{C.LINE}"/>')
 
     metrics = [
-        (s["commits"], "commits", "12 mo", SAND),
-        (s["active"], "active days", "12 mo", SAGE),
-        (s["longest"], "longest streak", "days", SLATE),
-        (s["repos"], "repositories", "public", CLAY),
-        (len(s["languages"]), "languages", "in use", LILAC),
-        (s["stars"], "stars", "earned", ROSE),
+        (s["commits"], "commits", "12 mo"),
+        (s["active"], "active days", "12 mo"),
+        (s["longest"], "best streak", "days"),
+        (s["repos"], "repos", "public"),
+        (len(s["languages"]), "languages", "in use"),
+        (s["stars"], "stars", "earned"),
     ]
-    for i, (value, label, note, color) in enumerate(metrics):
-        x, y = 24 + (i % 3) * 148, 186 + (i // 3) * 58
+    for i, (value, label, note) in enumerate(metrics):
+        x, y = 24 + (i % 3) * 148, 166 + (i // 3) * 58
+        assert kicker_width(f"{label} · {note}", 9) < 148 - 14 - 6, f"the {label} label runs into the next column"
+        if i % 3:
+            out.append(f'<rect x="{x - 14}" y="{y - 10}" width="1" height="44" fill="{C.LINE}"/>')
         out.append(
             f'<g class="rise" style="animation-delay:{num(0.5 + i * 0.1)}s">'
-            f'<rect x="{x}" y="{y - 22}" width="3" height="38" rx="1.5" fill="{color}"/>'
-            + sans(x + 14, y, f"{value:,}", 24, TEXT, weight=600)
-            + mono(x + 14, y + 16, f"{label} · {note}", 9.5, MUTED) + "</g>"
+            + kicker(x, y, f"{label} · {note}", 9, C.MUTED)
+            + sans(x, y + 30, f"{value:,}", 26, C.TEXT, weight=600) + "</g>"
         )
     out.append("</g>" + border)
     label = (f"GitHub activity for @{login}: {s['total']:,} contributions since {s['joined']:%B %Y}; "
              f"{s['commits']:,} commits and {s['active']} active days in the past year; longest streak "
              f"{s['longest']} days; {s['repos']} public repositories; {len(s['languages'])} languages; "
              f"{s['stars']:,} stars.")
-    return document(W, H, "".join(out), label=label, css=CSS, defs=defs)
+    return document(W, H, "".join(out), label=label, css=CSS + band_css, defs=defs)
 
 
 def languages_card(s: dict) -> str:
     W, H = 480, 280
-    defs, back, border = frame(W, H, 18, "lang")
+    defs, back, border = frame(W, H, "lang")
+    band_css, band = sheen(W, H, delay=6, period=16)
+    colours = C.SERIES + (C.MUTED,)  # fixed order; the last is "Other"
     ranked = s["languages"].most_common()
     total = sum(size for _, size in ranked) or 1
     # Languages under 1% are noise at this size; they fold into "Other" when that adds up to something.
@@ -220,42 +194,42 @@ def languages_card(s: dict) -> str:
     rest = total - sum(size for _, size in shown)
     if rest / total >= MIN_SHARE:
         shown.append(("Other", rest))
-    shares = [(name, size / total, LANGUAGE_COLORS[i]) for i, (name, size) in enumerate(shown)]
+    shares = [(name, size / total, colours[i] if name != "Other" else C.MUTED) for i, (name, size) in enumerate(shown)]
 
     bar_w = W - 48
-    defs += (f'<clipPath id="stack"><rect x="24" y="56" width="{bar_w}" height="12" rx="6">'
+    defs += (f'<clipPath id="stack"><rect x="24" y="54" width="{bar_w}" height="14">'
              f'<animate attributeName="width" values="0;{bar_w}" dur="1.4s" calcMode="spline"'
              ' keySplines=".3 .7 .2 1" fill="freeze"/></rect></clipPath>')
-    out = [back, '<g clip-path="url(#lang-clip)">',
-           mono(24, 36, "LANGUAGES · BY BYTES", 11, SAND),
-           mono(W - 24, 36, "public repos · excl. notebooks", 10, MUTED, anchor="end"),
-           f'<rect x="24" y="56" width="{bar_w}" height="12" rx="6" fill="{LINE}"/>',
+    out = [back, '<g clip-path="url(#lang-clip)">', band,
+           kicker(24, 34, "Languages · by bytes", 9.5, C.MUTED),
+           kicker(W - 24, 34, "public repos · no notebooks", 9.5, C.MUTED, anchor="end"),
+           f'<rect x="24" y="54" width="{bar_w}" height="14" fill="{C.LINE}"/>',
            '<g clip-path="url(#stack)">']
     x = 24.0
     for name, share, color in shares:
-        out.append(f'<rect x="{num(x)}" y="56" width="{num(bar_w * share + 0.5)}" height="12" fill="{color}"/>')
+        out.append(f'<rect x="{num(x)}" y="54" width="{num(max(bar_w * share - 2, 1))}" height="14" fill="{color}"/>')
         x += bar_w * share
     out.append("</g>")
 
     top = max((share for _, share, _ in shares), default=1)
     rows = (len(shares) + 1) // 2
-    gap = min(56, 132 / max(rows - 1, 1))
+    gap = min(52, 150 / max(rows - 1, 1))
     for i, (name, share, color) in enumerate(shares):
-        x, y = 24 + (i % 2) * 224, 108 + (i // 2) * gap
+        x, y = 24 + (i % 2) * 224, 106 + (i // 2) * gap
         track = 190
         out.append(
             f'<g class="rise" style="animation-delay:{num(0.4 + i * 0.08)}s">'
-            f'<circle cx="{x + 5}" cy="{y - 5}" r="5" fill="{color}"/>'
-            + sans(x + 18, y, name, 14, TEXT, weight=600)
-            + mono(x + 18 + track, y, f"{share * 100:.1f}%", 11.5, SUB, anchor="end")
-            + f'<rect x="{x + 18}" y="{y + 9}" width="{track}" height="4" rx="2" fill="{LINE}"/>'
-            f'<rect x="{x + 18}" y="{y + 9}" width="{num(max(track * share / top, 4))}" height="4" rx="2" fill="{color}"'
+            f'<rect x="{x}" y="{y - 10}" width="10" height="10" fill="{color}"/>'
+            + sans(x + 18, y, name, 14, C.TEXT, weight=600)
+            + mono(x + 18 + track, y, f"{share * 100:.1f}%", 11.5, C.SUB, anchor="end")
+            + f'<rect x="{x + 18}" y="{y + 9}" width="{track}" height="4" fill="{C.LINE}"/>'
+            f'<rect x="{x + 18}" y="{y + 9}" width="{num(max(track * share / top, 4))}" height="4" fill="{color}"'
             f' class="growx" style="animation-delay:{num(0.6 + i * 0.08)}s"/></g>'
         )
     out.append("</g>" + border)
     label = "Languages by bytes across public repositories: " + ", ".join(
         f"{name} {share * 100:.1f}%" for name, share, _ in shares)
-    return document(W, H, "".join(out), label=label, css=CSS, defs=defs)
+    return document(W, H, "".join(out), label=label, css=CSS + band_css, defs=defs)
 
 
 def main() -> None:
@@ -268,9 +242,13 @@ def main() -> None:
         sys.exit("Set GITHUB_TOKEN (the workflow token is enough).")
 
     stats = collect(args.user, token)
-    args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / "activity.svg").write_text(activity_card(stats, args.user), encoding="utf-8", newline="\n")
-    (args.out / "languages.svg").write_text(languages_card(stats), encoding="utf-8", newline="\n")
+    # One folder per edition, as the README's other images (today the one silk edition).
+    for edition in EDITIONS:
+        use(edition)
+        folder = args.out / edition
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "activity.svg").write_text(activity_card(stats, args.user), encoding="utf-8", newline="\n")
+        (folder / "languages.svg").write_text(languages_card(stats), encoding="utf-8", newline="\n")
     summary = {k: v for k, v in stats.items() if k not in ("languages", "weekly")}
     print(json.dumps(summary, default=str, indent=2))
 
